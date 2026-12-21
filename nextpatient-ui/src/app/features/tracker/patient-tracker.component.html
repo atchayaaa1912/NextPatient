@@ -1,0 +1,61 @@
+<div class="tracker-page">
+  <div class="card tracker-card">
+    <div class="tracker-header">
+      <span class="pill">Live Queue Pass</span>
+      <h2>Patient Queue Status</h2>
+    </div>
+
+    @if (loading()) {
+      <p class="status-note">Checking your live position...</p>
+    } @else if (errorMessage()) {
+      <div class="alert-error">{{ errorMessage() }}</div>
+      <button type="button" class="btn btn-outline full-width" (click)="refreshStatus()">
+        Try Again
+      </button>
+    } @else if (trackingData(); as info) {
+      <div class="patient-banner">
+        <div class="patient-name">{{ info.patientName }}</div>
+        <div class="doctor-meta">
+          {{ info.clinicName }} · {{ info.doctorName }}
+          @if (info.roomNumber) {
+            · {{ info.roomNumber }}
+          }
+        </div>
+      </div>
+
+      <div class="status-box" [class.now-seeing]="info.status === QueueStatus.InConsultation">
+        @if (info.status === QueueStatus.InConsultation) {
+          <span class="badge badge-consulting">Now Seeing You</span>
+          <h3>Please proceed to {{ info.doctorName }}</h3>
+          <p class="status-note">It is currently your turn for consultation.</p>
+        } @else if (info.status === QueueStatus.Done) {
+          <span class="badge badge-done">Completed</span>
+          <h3>Visit Completed</h3>
+          <p class="status-note">Thank you for visiting {{ info.clinicName }}.</p>
+        } @else {
+          <span class="badge badge-waiting">{{ getStatusLabel(info.status) }}</span>
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <span class="metric-label">Position in Queue</span>
+              <span class="metric-value">#{{ info.positionInQueue }}</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Est. Wait</span>
+              <span class="metric-value">{{ info.estimatedWaitMinutes }} min</span>
+            </div>
+          </div>
+          
+        }
+      </div>
+
+      <button
+        type="button"
+        class="btn btn-primary full-width"
+        [disabled]="refreshing()"
+        (click)="refreshStatus()"
+      >
+        {{ refreshing() ? 'Refreshing...' : 'Refresh Status' }}
+      </button>
+    }
+  </div>
+</div>

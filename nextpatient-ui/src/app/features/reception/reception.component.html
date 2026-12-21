@@ -1,0 +1,849 @@
+<div class="app-shell">
+  <!-- TOP HEADER BAR -->
+  <header class="top-header">
+    <div class="header-left">
+      <div class="logo-mark">
+        <span class="plus-icon">+</span>
+        <span class="logo-text">NextPatient</span>
+      </div>
+      <div class="header-divider"></div>
+      <div class="clinic-chip">
+        <span class="chip-icon">🏥</span>
+        <span>{{ authService.currentClinic()?.name || 'City Care Clinic' }}</span>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div class="doctor-select-wrap">
+        <span class="doc-icon">🩺</span>
+        <select
+          class="header-doctor-select"
+          [ngModel]="selectedDoctorId()"
+          (ngModelChange)="onDoctorChange($event)"
+        >
+          @if (doctors().length === 0) {
+            <option [ngValue]="null">No doctors added yet</option>
+          }
+          @for (doc of doctors(); track doc.id) {
+            <option [ngValue]="doc.id">
+              {{ doc.fullName }} — {{ doc.roomNumber || 'Room 1' }} • {{ doc.averageConsultationMinutes }} min/visit
+            </option>
+          }
+        </select>
+      </div>
+
+      <button type="button" class="btn btn-outline" (click)="openAddDoctorModal()">
+        + Add Doctor
+      </button>
+
+      <button type="button" class="btn btn-outline" (click)="logout()">
+        ↪ Sign Out
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE BODY -->
+  <div class="workspace-container">
+    <!-- LEFT SIDEBAR -->
+    <aside class="left-sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-section-label">Reception Desk</div>
+
+        <nav class="sidebar-nav">
+          <button
+            type="button"
+            class="sidebar-link"
+            [class.active]="activeTab() === 'queue'"
+            (click)="selectTab('queue')"
+          >
+            <span class="nav-left">
+              <span class="nav-ico">⊞</span>
+              <span>Live Queue</span>
+            </span>
+            <span class="nav-count">{{ activeQueueCount() }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="sidebar-link"
+            [class.active]="activeTab() === 'walkin'"
+            (click)="selectTab('walkin')"
+          >
+            <span class="nav-left">
+              <span class="nav-ico">👤+</span>
+              <span>Walk-In Check-In</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="sidebar-link"
+            [class.active]="activeTab() === 'book'"
+            (click)="selectTab('book')"
+          >
+            <span class="nav-left">
+              <span class="nav-ico">📅</span>
+              <span>Book Appointment</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="sidebar-link"
+            [class.active]="activeTab() === 'arrivals'"
+            (click)="selectTab('arrivals')"
+          >
+            <span class="nav-left">
+              <span class="nav-ico">☑</span>
+              <span>Appointment Check-In</span>
+            </span>
+            <span class="nav-count">{{ expectedArrivalsCount() }}</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="footer-clinic-name">{{ authService.currentClinic()?.name || 'City Care Clinic' }}</div>
+        @if (authService.currentClinic()?.address) {
+          <div class="footer-meta">{{ authService.currentClinic()?.address }}</div>
+        }
+        @if (authService.currentClinic()?.phone) {
+          <div class="footer-meta">📞 {{ authService.currentClinic()?.phone }}</div>
+        }
+
+        <a routerLink="/doctor" class="btn btn-outline doctor-view-btn">
+          🩺 Open Doctor View
+        </a>
+      </div>
+    </aside>
+
+    <!-- CONTENT AREA -->
+    <main class="workspace-content">
+      @if (errorMessage()) {
+        <div class="alert-error">{{ errorMessage() }}</div>
+      }
+      @if (successMessage()) {
+        <div class="alert-success">{{ successMessage() }}</div>
+      }
+
+      <!-- ========================================================= -->
+      <!-- TAB 1: LIVE QUEUE                                         -->
+      <!-- ========================================================= -->
+      @if (activeTab() === 'queue') {
+        <!-- 4 KPI STAT CARDS -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Waiting Count</div>
+            <div class="kpi-value">{{ waitingCount() }} patients</div>
+            <div class="kpi-sub">{{ urgentWaitingCount() }} Urgent · {{ standardWaitingCount() }} Standard</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">In Consultation</div>
+            @if (currentInConsultation(); as activePat) {
+              <div class="kpi-value teal-text">{{ activePat.patientName }}</div>
+              <div class="kpi-sub">
+                {{ selectedDoctor()?.roomNumber || 'Room 1' }} ·
+                @if (activePat.startedAt) {
+                  Started {{ formatTime(activePat.startedAt) }}
+                } @else {
+                  In Room
+                }
+              </div>
+            } @else {
+              <div class="kpi-value muted-kpi">None</div>
+              <div class="kpi-sub">{{ selectedDoctor()?.roomNumber || 'Room ready' }}</div>
+            }
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Next Estimated Wait</div>
+            <div class="kpi-value">~{{ nextEstimatedWait() }} min</div>
+            <div class="kpi-sub">
+              For next arrival · {{ selectedDoctor()?.averageConsultationMinutes || 15 }} min/visit avg
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Total Active Today</div>
+            <div class="kpi-value">{{ queueItems().length }} visits</div>
+            <div class="kpi-sub">{{ doneCount() }} Done · {{ activeQueueCount() }} In Queue</div>
+          </div>
+        </div>
+
+        <!-- LIVE QUEUE TABLE CARD -->
+        <div class="table-card">
+          <div class="table-toolbar">
+            <div>
+              <h2 class="section-title">
+                Live Queue — {{ selectedDoctor()?.fullName || 'Select a Doctor' }}
+              </h2>
+              <p class="section-sub">
+                @if (selectedDoctor(); as doc) {
+                  {{ doc.roomNumber || 'Room 1' }} · {{ doc.specialization || 'General Medicine' }} ·
+                  {{ doc.averageConsultationMinutes }} min average visit
+                } @else {
+                  Add a doctor to begin managing live consultations
+                }
+              </p>
+            </div>
+
+            <div class="toolbar-controls">
+              <div class="search-box">
+                <span class="search-ico">🔍</span>
+                <input
+                  type="text"
+                  placeholder="Filter name or phone..."
+                  [ngModel]="queueSearchQuery()"
+                  (ngModelChange)="queueSearchQuery.set($event)"
+                />
+              </div>
+
+              <div class="segmented-toggle">
+                <button
+                  type="button"
+                  class="seg-btn"
+                  [class.active]="queueFilterMode() === 'active'"
+                  (click)="queueFilterMode.set('active')"
+                >
+                  Active ({{ activeQueueCount() }})
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  [class.active]="queueFilterMode() === 'history'"
+                  (click)="queueFilterMode.set('history')"
+                >
+                  Done &amp; No-Show ({{ historyQueueCount() }})
+                </button>
+              </div>
+            </div>
+          </div>
+
+          @if (doctors().length === 0) {
+            <div class="empty-box">
+              <p>No doctors registered in {{ authService.currentClinic()?.name }} yet.</p>
+              <button type="button" class="btn btn-primary" (click)="openAddDoctorModal()">
+                + Add First Doctor
+              </button>
+            </div>
+          } @else if (loadingQueue()) {
+            <div class="empty-box">Loading live queue...</div>
+          } @else if (filteredQueueItems().length === 0) {
+            <div class="empty-box">
+              <p>No patients match this view.</p>
+            </div>
+          } @else {
+            <div class="table-responsive">
+              <table class="clinical-table">
+                <thead>
+                  <tr>
+                    <th>Pos</th>
+                    <th>Patient</th>
+                    <th>Visit Type</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Est. Wait / Check-In</th>
+                    <th class="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of filteredQueueItems(); track item.queueEntryId) {
+                    <tr>
+                      <!-- POS -->
+                      <td>
+                        @if (item.status === QueueStatus.InConsultation) {
+                          <span class="pos-pill in-room">In Room</span>
+                        } @else if (item.status === QueueStatus.Hold) {
+                          <span class="pos-muted">Hold</span>
+                        } @else if (item.status === QueueStatus.Done || item.status === QueueStatus.NoShow) {
+                          <span class="pos-muted">—</span>
+                        } @else {
+                          <span class="pos-num">#{{ item.position }}</span>
+                        }
+                      </td>
+
+                      <!-- PATIENT -->
+                      <td>
+                        <div class="patient-cell-name">{{ item.patientName }}</div>
+                        <div class="patient-cell-sub">
+                          {{ item.patientPhoneNumber }}
+                          @if (item.appointmentId) {
+                            · APT-{{ item.appointmentId }}
+                          }
+                        </div>
+                      </td>
+
+                      <!-- VISIT TYPE -->
+                      <td>
+                        @if (item.queueType === QueueType.Emergency) {
+                          <span class="pill pill-red">Emergency</span>
+                        } @else if (item.queueType === QueueType.Appointment) {
+                          <span class="pill pill-blue">Appointment</span>
+                        } @else {
+                          <span class="pill pill-gray">Walk-In</span>
+                        }
+                      </td>
+
+                      <!-- PRIORITY -->
+                      <td>
+                        @if (item.priorityRank >= 2 || item.queueType === QueueType.Emergency) {
+                          <span class="pill pill-red-soft">Urgent</span>
+                        } @else if (item.priorityRank === 1) {
+                          <span class="pill pill-amber-soft">Elevated</span>
+                        } @else {
+                          <span class="muted-dash">—</span>
+                        }
+                      </td>
+
+                      <!-- STATUS -->
+                      <td>
+                        @if (item.status === QueueStatus.InConsultation) {
+                          <span class="pill pill-teal-outline">In Consultation</span>
+                        } @else if (item.status === QueueStatus.Waiting) {
+                          <span class="pill pill-amber-outline">Waiting</span>
+                        } @else if (item.status === QueueStatus.Hold) {
+                          <span class="pill pill-gray-outline">Hold</span>
+                        } @else if (item.status === QueueStatus.Done) {
+                          <span class="pill pill-green-outline">Done</span>
+                        } @else {
+                          <span class="pill pill-red-outline">No-Show</span>
+                        }
+                      </td>
+
+                      <!-- EST WAIT / CHECK-IN -->
+                      <td>
+                        <div class="wait-primary">
+                          @if (item.status === QueueStatus.InConsultation) {
+                            0 min
+                          } @else if (item.status === QueueStatus.Hold) {
+                            Paused
+                          } @else if (item.status === QueueStatus.Waiting) {
+                            ~{{ item.estimatedWaitMinutes }} min
+                          } @else {
+                            Completed
+                          }
+                        </div>
+                        <div class="wait-sub">In {{ formatTime(item.checkedInAt) }}</div>
+                      </td>
+
+                      <!-- ACTIONS -->
+                      <td class="actions-cell">
+                        <div class="action-buttons">
+                          @if (item.status === QueueStatus.InConsultation) {
+                            <button
+                              type="button"
+                              class="btn btn-primary btn-sm"
+                              (click)="changeStatus(item.queueEntryId, QueueStatus.Done)"
+                            >
+                              ✓ Mark Done
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-outline btn-sm"
+                              (click)="changeStatus(item.queueEntryId, QueueStatus.Hold)"
+                            >
+                              ⏸ Hold
+                            </button>
+                          } @else if (item.status === QueueStatus.Waiting) {
+                            <button
+                              type="button"
+                              class="btn btn-primary btn-sm"
+                              (click)="changeStatus(item.queueEntryId, QueueStatus.InConsultation)"
+                            >
+                              ▷ Start Consultation
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-outline btn-sm"
+                              (click)="changeStatus(item.queueEntryId, QueueStatus.Hold)"
+                            >
+                              ⏸ Hold
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-outline btn-sm"
+                              (click)="changeStatus(item.queueEntryId, QueueStatus.NoShow)"
+                            >
+                              ✕ No-Show
+                            </button>
+                          } @else if (item.status === QueueStatus.Hold) {
+                            <button
+                              type="button"
+                              class="btn btn-primary btn-sm"
+                              (click)="changeStatus(item.queueEntryId, QueueStatus.InConsultation)"
+                            >
+                              ▷ Start Consultation
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-outline btn-sm"
+                              (click)="changeStatus(item.queueEntryId, QueueStatus.Waiting)"
+                            >
+                              Resume
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-outline btn-sm"
+                              (click)="changeStatus(item.queueEntryId, QueueStatus.NoShow)"
+                            >
+                              ✕ No-Show
+                            </button>
+                          }
+
+                          <button
+                            type="button"
+                            class="btn btn-outline btn-sm"
+                            (click)="copyTrackingLink(item.trackingToken)"
+                          >
+                            🔗 {{ copiedToken() === item.trackingToken ? 'Copied' : 'Copy Link' }}
+                          </button>
+
+                          <a
+                            [href]="'/track/' + item.trackingToken"
+                            target="_blank"
+                            class="btn btn-outline btn-sm icon-only-btn"
+                            title="Open Patient Tracker"
+                          >
+                            ↗
+                          </a>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- ========================================================= -->
+      <!-- TAB 2: WALK-IN CHECK-IN                                   -->
+      <!-- ========================================================= -->
+      @if (activeTab() === 'walkin') {
+        <div class="centered-form-wrap">
+          <h2 class="page-heading">Walk-In Check-In</h2>
+          <p class="page-subheading">
+            Register a walk-in or emergency patient for
+            {{ selectedDoctor()?.fullName || 'selected doctor' }}
+            ({{ selectedDoctor()?.roomNumber || 'Room 1' }}).
+          </p>
+
+          <div class="form-surface card">
+            <div class="form-group">
+              <label>Search Existing Clinic Patient</label>
+              <div class="search-input-full">
+                <span>🔍</span>
+                <input
+                  type="text"
+                  placeholder="Search by patient name or phone number..."
+                  [ngModel]="walkInPatientSearch()"
+                  (ngModelChange)="onWalkInSearch($event)"
+                />
+              </div>
+              @if (matchingExistingPatients().length > 0) {
+                <div class="autocomplete-list">
+                  @for (p of matchingExistingPatients(); track p.patientId) {
+                    <button type="button" class="auto-item" (click)="fillExistingPatient(p)">
+                      <strong>{{ p.patientName }}</strong>
+                      <span>{{ p.patientPhoneNumber }}</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+
+            <form (ngSubmit)="submitWalkIn()">
+              <div class="two-col-grid">
+                <div class="form-group">
+                  <label for="wiName">Full Name *</label>
+                  <input
+                    id="wiName"
+                    name="patientFullName"
+                    type="text"
+                    class="form-control"
+                    placeholder="e.g. Aravind Subramanian"
+                    [(ngModel)]="walkInForm.patientFullName"
+                    required
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label for="wiPhone">Phone Number *</label>
+                  <input
+                    id="wiPhone"
+                    name="patientPhoneNumber"
+                    type="text"
+                    class="form-control"
+                    placeholder="+91 98765 43210"
+                    [(ngModel)]="walkInForm.patientPhoneNumber"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="two-col-grid">
+                <div class="form-group">
+                  <label for="wiEmail">Email <span class="opt-label">(Optional)</span></label>
+                  <input
+                    id="wiEmail"
+                    name="patientEmail"
+                    type="email"
+                    class="form-control"
+                    placeholder="patient@email.com"
+                    [(ngModel)]="walkInForm.patientEmail"
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label for="wiReason">Visit Reason <span class="opt-label">(Optional)</span></label>
+                  <input
+                    id="wiReason"
+                    name="visitReason"
+                    type="text"
+                    class="form-control"
+                    placeholder="e.g. Sore throat & mild fever"
+                    [(ngModel)]="walkInReason"
+                  />
+                </div>
+              </div>
+
+              <div class="two-col-grid">
+                <div class="form-group">
+                  <label>Visit Type</label>
+                  <div class="visit-type-toggle">
+                    <button
+                      type="button"
+                      class="type-choice"
+                      [class.selected]="walkInForm.queueType === QueueType.WalkIn"
+                      (click)="setWalkInType(QueueType.WalkIn)"
+                    >
+                      Walk-In
+                    </button>
+                    <button
+                      type="button"
+                      class="type-choice emergency"
+                      [class.selected]="walkInForm.queueType === QueueType.Emergency"
+                      (click)="setWalkInType(QueueType.Emergency)"
+                    >
+                      Emergency
+                    </button>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="wiRank">Priority Rank</label>
+                  <select
+                    id="wiRank"
+                    name="priorityRank"
+                    class="form-control"
+                    [(ngModel)]="walkInForm.priorityRank"
+                  >
+                    <option [ngValue]="0">Standard (Arrival Order)</option>
+                    <option [ngValue]="1">Elevated Priority</option>
+                    <option [ngValue]="2">Urgent / Emergency</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="placement-banner">
+                <span>
+                  Queue Placement:
+                  <strong>
+                    {{ selectedDoctor()?.fullName || 'Select Doctor' }} ({{ selectedDoctor()?.roomNumber || 'Room 1' }})
+                  </strong>
+                </span>
+                <span class="placement-est">
+                  Est. Position #{{ waitingCount() + 1 }} · ~{{ nextEstimatedWait() }} min
+                </span>
+              </div>
+
+              <div class="form-footer-actions">
+                <button type="button" class="btn btn-outline" (click)="clearWalkInForm()">
+                  Clear Form
+                </button>
+                <button type="submit" class="btn btn-primary" [disabled]="submitting() || doctors().length === 0">
+                  {{ submitting() ? 'Adding...' : 'Add to Live Queue' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      }
+
+      <!-- ========================================================= -->
+      <!-- TAB 3: BOOK APPOINTMENT                                   -->
+      <!-- ========================================================= -->
+      @if (activeTab() === 'book') {
+        <div class="centered-form-wrap">
+          <h2 class="page-heading">Book Appointment</h2>
+          <p class="page-subheading">
+            Schedule a future visit within {{ authService.currentClinic()?.name || 'City Care Clinic' }}.
+          </p>
+
+          <div class="form-surface card">
+            <form (ngSubmit)="submitAppointment()">
+              <div class="two-col-grid">
+                <div class="form-group">
+                  <label for="bkName">Patient Full Name *</label>
+                  <input
+                    id="bkName"
+                    name="bookPatientName"
+                    type="text"
+                    class="form-control"
+                    placeholder="e.g. Priya Sharma"
+                    [(ngModel)]="bookPatientName"
+                    required
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label for="bkPhone">Phone Number *</label>
+                  <input
+                    id="bkPhone"
+                    name="bookPatientPhone"
+                    type="text"
+                    class="form-control"
+                    placeholder="+91 98765 29014"
+                    [(ngModel)]="bookPatientPhone"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="two-col-grid">
+                <div class="form-group">
+                  <label for="bkDoctor">Attending Doctor *</label>
+                  <select
+                    id="bkDoctor"
+                    name="doctorId"
+                    class="form-control"
+                    [(ngModel)]="appointmentForm.doctorId"
+                    required
+                  >
+                    @for (doc of doctors(); track doc.id) {
+                      <option [ngValue]="doc.id">
+                        {{ doc.fullName }} — {{ doc.roomNumber || 'Room 1' }} ({{ doc.specialization || 'General' }})
+                      </option>
+                    }
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label for="bkDate">Appointment Date *</label>
+                  <input
+                    id="bkDate"
+                    name="scheduledDate"
+                    type="date"
+                    class="form-control"
+                    [(ngModel)]="appointmentForm.scheduledDate"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>Select Arrival Window / Time Slot *</label>
+                <div class="slot-grid">
+                  @for (slot of timeSlots; track slot.value) {
+                    <button
+                      type="button"
+                      class="slot-pill"
+                      [class.selected]="appointmentForm.slotTime === slot.value"
+                      (click)="appointmentForm.slotTime = slot.value"
+                    >
+                      {{ slot.label }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="two-col-grid">
+                <div class="form-group">
+                  <label for="bkReason">Visit Reason</label>
+                  <input
+                    id="bkReason"
+                    name="reason"
+                    type="text"
+                    class="form-control"
+                    placeholder="e.g. Follow-up blood pressure check"
+                    [(ngModel)]="appointmentForm.reason"
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label for="bkPatientId">Patient ID <span class="opt-label">(Auto-matched or enter ID)</span></label>
+                  <input
+                    id="bkPatientId"
+                    name="patientId"
+                    type="number"
+                    class="form-control"
+                    [(ngModel)]="appointmentForm.patientId"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="form-footer-actions">
+                <button type="submit" class="btn btn-primary" [disabled]="submitting() || doctors().length === 0">
+                  {{ submitting() ? 'Confirming...' : 'Confirm Appointment' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      }
+
+      <!-- ========================================================= -->
+      <!-- TAB 4: APPOINTMENT CHECK-IN                               -->
+      <!-- ========================================================= -->
+      @if (activeTab() === 'arrivals') {
+        <div class="arrivals-wrap">
+          <h2 class="page-heading">Appointment Check-In</h2>
+          <p class="page-subheading">
+            Find a booked appointment by ID or patient name and move the patient into the live queue.
+          </p>
+
+          <div class="search-bar-card">
+            <span class="search-ico">🔍</span>
+            <input
+              type="text"
+              placeholder="Enter Appointment ID (e.g. APT-4082) or patient name..."
+              [ngModel]="appointmentSearchQuery()"
+              (ngModelChange)="appointmentSearchQuery.set($event)"
+            />
+          </div>
+
+          <div class="table-card">
+            <div class="arrivals-header">
+              <h3>Expected Arrivals ({{ filteredAppointments().length }})</h3>
+            </div>
+
+            @if (loadingAppointments()) {
+              <div class="empty-box">Loading expected arrivals...</div>
+            } @else if (filteredAppointments().length === 0) {
+              <div class="empty-box">No booked appointments waiting for check-in.</div>
+            } @else {
+              <div class="table-responsive">
+                <table class="clinical-table">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Appt ID</th>
+                      <th>Patient</th>
+                      <th>Doctor</th>
+                      <th>Reason</th>
+                      <th class="text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (appt of filteredAppointments(); track appt.id) {
+                      <tr>
+                        <td class="mono-time">{{ formatSlotTime(appt.slotTime) }}</td>
+                        <td><span class="appt-code">APT-{{ appt.id }}</span></td>
+                        <td>
+                          <div class="patient-cell-name">{{ appt.patientName }}</div>
+                          <div class="patient-cell-sub">{{ appt.scheduledDate }}</div>
+                        </td>
+                        <td>{{ appt.doctorName }}</td>
+                        <td class="reason-cell">{{ appt.reason || 'General consultation' }}</td>
+                        <td class="text-right">
+                          <button
+                            type="button"
+                            class="btn btn-primary btn-sm"
+                            [disabled]="checkingInId() === appt.id || appt.status === AppointmentStatus.CheckedIn"
+                            (click)="checkInBookedAppointment(appt.id)"
+                          >
+                            {{
+                              appt.status === AppointmentStatus.CheckedIn
+                                ? 'Checked In'
+                                : checkingInId() === appt.id
+                                  ? 'Checking in...'
+                                  : 'Check In to Queue'
+                            }}
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </main>
+  </div>
+
+  <!-- ADD DOCTOR MODAL -->
+  @if (showAddDoctorModal()) {
+    <div class="modal-backdrop" (click)="closeAddDoctorModal()">
+      <div class="modal-card card" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>Add Clinic Doctor</h3>
+          <button type="button" class="close-btn" (click)="closeAddDoctorModal()">✕</button>
+        </div>
+
+        <form (ngSubmit)="submitDoctor()">
+          <div class="form-group">
+            <label for="mdDocName">Doctor Full Name *</label>
+            <input
+              id="mdDocName"
+              name="fullName"
+              type="text"
+              class="form-control"
+              placeholder="Dr. Priya Nair"
+              [(ngModel)]="doctorForm.fullName"
+              required
+            />
+          </div>
+
+          <div class="two-col-grid">
+            <div class="form-group">
+              <label for="mdSpec">Specialization</label>
+              <input
+                id="mdSpec"
+                name="specialization"
+                type="text"
+                class="form-control"
+                placeholder="General Medicine"
+                [(ngModel)]="doctorForm.specialization"
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="mdRoom">Room Number</label>
+              <input
+                id="mdRoom"
+                name="roomNumber"
+                type="text"
+                class="form-control"
+                placeholder="Room 3"
+                [(ngModel)]="doctorForm.roomNumber"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="mdMins">Average Consultation (minutes)</label>
+            <input
+              id="mdMins"
+              name="averageConsultationMinutes"
+              type="number"
+              class="form-control"
+              [(ngModel)]="doctorForm.averageConsultationMinutes"
+            />
+          </div>
+
+          <div class="form-footer-actions">
+            <button type="button" class="btn btn-outline" (click)="closeAddDoctorModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+              {{ submitting() ? 'Saving...' : 'Save Doctor' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

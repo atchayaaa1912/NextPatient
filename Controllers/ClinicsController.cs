@@ -160,7 +160,6 @@ public class ClinicsController : ControllerBase
         return Ok(MapToDoctorResponse(created));
     }
 
-   
 
     private static ClinicResponse MapToClinicResponse(Clinic clinic) => new()
     {

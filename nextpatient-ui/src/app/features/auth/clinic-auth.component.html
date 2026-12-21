@@ -1,0 +1,135 @@
+<div class="auth-wrapper">
+  <div class="card auth-card">
+    <div class="brand-header">
+      <div class="brand-badge">NP</div>
+      <h1>NextPatient</h1>
+      <p class="subtitle">Clinic Queue & Appointment Management</p>
+    </div>
+
+    <div class="tab-bar">
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="mode() === 'login'"
+        (click)="switchMode('login')"
+      >
+        Clinic Login
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="mode() === 'register'"
+        (click)="switchMode('register')"
+      >
+        Register Clinic
+      </button>
+    </div>
+
+    @if (errorMessage()) {
+      <div class="alert-error">{{ errorMessage() }}</div>
+    }
+
+    @if (mode() === 'login') {
+      <form (ngSubmit)="submitLogin()">
+        <div class="form-group">
+          <label for="loginEmail">Clinic Email</label>
+          <input
+            id="loginEmail"
+            name="loginEmail"
+            type="email"
+            class="form-control"
+            placeholder="Enter Email"
+            [(ngModel)]="loginForm.loginEmail"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input
+            id="loginPassword"
+            name="loginPassword"
+            type="password"
+            class="form-control"
+            placeholder="Enter password"
+            [(ngModel)]="loginForm.password"
+            required
+          />
+        </div>
+
+        <button type="submit" class="btn btn-primary full-width" [disabled]="loading()">
+          {{ loading() ? 'Signing in...' : 'Sign In' }}
+        </button>
+      </form>
+    } @else {
+      <form (ngSubmit)="submitRegister()">
+        <div class="form-group">
+          <label for="clinicName">Clinic Name *</label>
+          <input
+            id="clinicName"
+            name="name"
+            type="text"
+            class="form-control"
+            placeholder="Enter Clinic Name"
+            [(ngModel)]="registerForm.name"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="regEmail">Login Email *</label>
+          <input
+            id="regEmail"
+            name="loginEmail"
+            type="email"
+            class="form-control"
+            placeholder="Enter Email"
+            [(ngModel)]="registerForm.loginEmail"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="regPassword">Password *</label>
+          <input
+            id="regPassword"
+            name="password"
+            type="password"
+            class="form-control"
+            placeholder="Create a password"
+            [(ngModel)]="registerForm.password"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="regPhone">Phone</label>
+          <input
+            id="regPhone"
+            name="phone"
+            type="text"
+            class="form-control"
+            placeholder="Enter Phone"
+            [(ngModel)]="registerForm.phone"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="regAddress">Address</label>
+          <input
+            id="regAddress"
+            name="address"
+            type="text"
+            class="form-control"
+            placeholder="Enter Address"
+            [(ngModel)]="registerForm.address"
+          />
+        </div>
+
+        <button type="submit" class="btn btn-primary full-width" [disabled]="loading()">
+          {{ loading() ? 'Creating clinic...' : 'Create Clinic Account' }}
+        </button>
+      </form>
+    }
+  </div>
+</div>
